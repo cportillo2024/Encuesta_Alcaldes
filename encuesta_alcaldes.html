@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Encuesta: ¿Por quién votarías?</title>
+  <!-- Open Graph para compartir en Facebook -->
+  <meta property="og:title" content="Encuesta: ¿Por quién votarías?" />
+  <meta property="og:description" content="Vota por uno de 3 candidatos o elige 'No voy a votar'." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://tu-dominio-o-github-pages.example/encuesta.html" />
+  <meta property="og:image" content="https://images.unsplash.com/photo-1556761175-b413da4baf72?q=80&w=1200&auto=format&fit=crop" />
+  <script>
+    // ======== CONFIGURACIÓN RÁPIDA ========
+    const ENCUESTA_ALCALDE   = "¿Por quién votarías hoy?";
+    const OPCIONES          = ["Wil Padilla", "Eduard Andino", "Marlin Barahona", "No voy a votar"]; // 3 + "No voy a votar"
+    const CLAVE_ADMIN       = "admin123"; // cámbiala
+    const STORAGE_KEY       = "encuesta_facebook_simple_v1"; // cambia si haces otra encuesta
+    const PERMITE_CAMBIAR_VOTO = false; // true si deseas permitir cambiar el voto en el mismo dispositivo
+  </script>
+  <style>
+    :root{--gap:14px;--radius:18px;--shadow:0 8px 30px rgba(0,0,0,.08)}
+    *{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,"Helvetica Neue",Arial}
+    body{margin:0;background:#0f172a;color:#e5e7eb;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:18px}
+    .card{width:100%;max-width:760px;background:#0b1220;border:1px solid #1f2a44;border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+    .header{padding:22px 22px 10px}
+    .badge{display:inline-block;padding:4px 10px;border-radius:999px;background:#1d2438;border:1px solid #2b3350;font-size:12px;letter-spacing:.4px;color:#c7d2fe}
+    h1{margin:8px 0 0;font-size:26px;line-height:1.2;color:#fff}
+    p.sub{margin:8px 0 0;color:#9ca3af}
+    .content{padding:18px 22px 10px;display:grid;gap:var(--gap)}
+    .grid{display:grid;gap:var(--gap);grid-template-columns:1fr 1fr}
+    @media (max-width:720px){.grid{grid-template-columns:1fr}}
+    .option{display:flex;gap:12px;align-items:center;background:#0e162a;border:1px solid #1f2a44;border-radius:14px;padding:12px}
+    .option button{appearance:none;background:#111b34;color:#e5e7eb;border:1px solid #293458;padding:10px 14px;border-radius:12px;cursor:pointer}
+    .option button:hover{filter:brightness(1.15)}
+    .option strong{font-size:16px}
+    .barWrap{width:100%;background:#0a1120;border:1px solid #1a2340;border-radius:12px;height:14px;overflow:hidden}
+    .bar{height:100%;width:0%;background:linear-gradient(90deg,#60a5fa,#34d399)}
+    .meta{display:flex;gap:10px;align-items:center;color:#9ca3af;font-size:12px}
+    .footer{padding:12px 22px 22px;display:flex;flex-wrap:wrap;gap:10px}
+    .btn{appearance:none;background:#111b34;color:#e5e7eb;border:1px solid #293458;padding:10px 14px;border-radius:12px;cursor:pointer}
+    .btn:hover{filter:brightness(1.1)}
+    .btn.alt{background:#0a1120;border-color:#223056}
+    .hint{color:#9ca3af;font-size:12px;margin-left:auto}
+    a.link{color:#93c5fd;text-decoration:none}
+  </style>
+</head>
+<body>
+  <main class="card" role="region" aria-labelledby="titulo">
+    <div class="header">
+      <span class="badge">Encuesta</span>
+      <h1 id="titulo"></h1>
+      <p class="sub">Vota una sola vez por dispositivo. Comparte el enlace en Facebook para invitar a otros.</p>
+    </div>
+
+    <div class="content">
+      <div id="options" class="grid"></div>
+      <div class="meta"><span id="totalVotos">0 votos</span><span id="yaVotaste" style="display:none">• Ya registraste tu voto.</span></div>
+    </div>
+
+    <div class="footer">
+      <button class="btn" id="btnShare">Compartir en Facebook</button>
+      <button class="btn alt" id="btnExport">Exportar CSV</button>
+      <button class="btn alt" id="btnReset">Reiniciar votos</button>
+      <span class="hint">Clave admin por defecto: <code>admin123</code> (cámbiala en el código)</span>
+    </div>
+  </main>
+
+  <script>
+    // ======== LÓGICA ========
+    const tituloEl = document.getElementById('titulo');
+    const optionsEl = document.getElementById('options');
+    const totalVotosEl = document.getElementById('totalVotos');
+    const yaVotasteEl = document.getElementById('yaVotaste');
+
+    function leerEstado(){
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if(!raw){
+        return { votos: OPCIONES.map(()=>0), yaVotaste:false };
+      }
+      try { return JSON.parse(raw); } catch(e){ return { votos: OPCIONES.map(()=>0), yaVotaste:false }; }
+    }
+
+    function guardarEstado(estado){
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(estado));
+    }
+
+    function total(estado){ return estado.votos.reduce((a,b)=>a+b,0); }
+
+    function pct(v, t){ return t>0 ? Math.round((v*1000)/t)/10 : 0; }
+
+    function render(){
+      const estado = leerEstado();
+      tituloEl.textContent = ENCUESTA_TITULO;
+      optionsEl.innerHTML = '';
+      const t = total(estado);
+      totalVotosEl.textContent = `${t} voto${t===1?'':'s'}`;
+      yaVotasteEl.style.display = estado.yaVotaste ? 'inline' : 'none';
+
+      OPCIONES.forEach((nombre, idx)=>{
+        const cont = document.createElement('div');
+        cont.className = 'option';
+
+        const btn = document.createElement('button');
+        btn.textContent = 'Votar';
+        btn.disabled = estado.yaVotaste && !PERMITE_CAMBIAR_VOTO;
+        btn.addEventListener('click', ()=> votar(idx));
+
+        const label = document.createElement('div');
+        label.style.flex = '1';
+        label.innerHTML = `<strong>${nombre}</strong><div class="barWrap" aria-hidden="true"><div class="bar" id="bar-${idx}"></div></div>`;
+
+        const meta = document.createElement('div');
+        meta.style.minWidth = '80px';
+        meta.style.textAlign = 'right';
+        meta.id = `meta-${idx}`;
+
+        cont.appendChild(btn);
+        cont.appendChild(label);
+        cont.appendChild(meta);
+        optionsEl.appendChild(cont);
+      });
+
+      // Actualiza barras
+      OPCIONES.forEach((_, idx)=>{
+        const v = estado.votos[idx];
+        const t = total(estado);
+        const w = pct(v, t);
+        const bar = document.getElementById(`bar-${idx}`);
+        const meta = document.getElementById(`meta-${idx}`);
+        if(bar){ bar.style.width = w + '%'; }
+        if(meta){ meta.textContent = `${v} · ${w}%`; }
+      });
+    }
+
+    function votar(idx){
+      const estado = leerEstado();
+      if(estado.yaVotaste && !PERMITE_CAMBIAR_VOTO){
+        alert('Este dispositivo ya emitió un voto.');
+        return;
+      }
+      // Si se permite cambiar, primero restamos 1 del anterior (no guardamos cuál fue; simple: no restamos)
+      estado.votos[idx] = (estado.votos[idx]||0) + 1;
+      estado.yaVotaste = true;
+      guardarEstado(estado);
+      render();
+    }
+
+    // Compartir en Facebook
+    document.getElementById('btnShare').addEventListener('click', ()=>{
+      const url = encodeURIComponent(window.location.href);
+      const shareUrl = `https://www.facebook.com/sharer/sharer.php?u=${url}`;
+      window.open(shareUrl, '_blank', 'noopener,noreferrer,width=720,height=560');
+    });
+
+    // Exportar CSV
+    document.getElementById('btnExport').addEventListener('click', ()=>{
+      const { votos } = leerEstado();
+      const filas = [['Opción','Votos']].concat(OPCIONES.map((o,i)=>[o, votos[i]||0]));
+      const csv = filas.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], {type: 'text/csv;charset=utf-8;'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'resultados_encuesta.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    });
+
+    // Reiniciar (admin)
+    document.getElementById('btnReset').addEventListener('click', ()=>{
+      const pass = prompt('Ingresa la clave de administrador:');
+      if(pass === CLAVE_ADMIN){
+        guardarEstado({ votos: OPCIONES.map(()=>0), yaVotaste:false });
+        render();
+      } else if(pass!==null){
+        alert('Clave incorrecta');
+      }
+    });
+
+    render();
+  </script>
+</body>
+</html>
